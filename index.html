@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cisza WRO</title>
+<meta name="description" content="Dźwiękowa Mapa Zielonego Wrocławia: gdzie w parkach jest teraz cicho.">
+<meta name="theme-color" content="#0fa3a3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cisza WRO">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div class="scrim"></div>
+  <div id="map" aria-label="Mapa hałasu w parkach Wrocławia"></div>
+
+  <header class="top">
+    <button class="search" id="search" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      <span>Znajdź ciche miejsce</span>
+    </button>
+    <div class="chips">
+      <span class="chip live">Na żywo <i></i></span>
+      <span class="chip scale" aria-label="Skala hałasu od cicho do głośno"><span>cicho</span><b></b><span>głośno</span></span>
+    </div>
+  </header>
+
+  <section class="sheet" id="sheet" aria-live="polite">
+    <div class="grab" id="grab"><span></span></div>
+    <p class="over" id="s-over"></p>
+    <h2 id="s-name"></h2>
+    <p class="now" id="s-now"></p>
+    <div class="chart">
+      <div class="chart-hd"><span>Typowy dzień, dB</span><span id="s-scrub"></span></div>
+      <svg id="s-chart" viewBox="0 0 340 134" role="img" aria-label="Poziom hałasu w ciągu doby"></svg>
+    </div>
+    <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="s-hint"></span></p>
+    <button class="go" id="s-go" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg>Prowadź tutaj
+    </button>
+  </section>
+
+  <section class="route" id="route">
+    <div><b id="r-time"></b><span id="r-to"></span></div>
+    <button type="button" id="r-end">Zakończ</button>
+  </section>
+
+  <section class="panel" id="p-quiet">
+    <h1>Ciche miejsca</h1>
+    <p class="sub">Teraz, według czujników w parkach</p>
+    <h3>Parki</h3>
+    <div id="q-parks"></div>
+    <h3>Najcichsze punkty</h3>
+    <div id="q-spots"></div>
+  </section>
+
+  <section class="panel" id="p-about">
+    <img class="logo" src="icons/icon.svg" alt="" width="72" height="72">
+    <h1>Dźwiękowa Mapa Zielonego Wrocławia</h1>
+    <p class="sub">Cisza WRO</p>
+    <p>Czujniki dźwięku w parkach mierzą poziom hałasu przez całą dobę. Mapa pokazuje, gdzie w mieście jest teraz cicho i kiedy najlepiej przyjść, żeby odpocząć od zgiełku.</p>
+    <div class="card legend">
+      <h3>Skala hałasu</h3>
+      <p><i class="q"></i>cicho<span>poniżej 45 dB</span></p>
+      <p><i class="m"></i>umiarkowanie<span>45–55 dB</span></p>
+      <p><i class="l"></i>głośno<span>55–70 dB</span></p>
+      <p><i class="x"></i>bardzo głośno<span>powyżej 70 dB</span></p>
+    </div>
+    <div class="card">
+      <h3>Projekt</h3>
+      <p>KNZM UWr · Koło AES PWr<br>FAST 2027</p>
+      <p class="muted">Wizualizacja koncepcji. Dane przykładowe.</p>
+    </div>
+    <div class="card">
+      <h3>Na plan zdjęciowy</h3>
+      <label class="demo">Godzina demo
+        <select id="demo-hour">
+          <option value="">jak w zegarku</option>
+          <option value="7.5">7:30</option>
+          <option value="10">10:00</option>
+          <option value="12.5">12:30</option>
+          <option value="15">15:00</option>
+          <option value="18">18:00</option>
+          <option value="21">21:00</option>
+        </select>
+      </label>
+      <p class="muted small" id="offline">Tryb offline: sprawdzanie…</p>
+    </div>
+    <p class="muted small">Mapa: OpenFreeMap, © OpenMapTiles, © OpenStreetMap</p>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="map" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Mapa</button>
+    <button type="button" data-tab="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-4-3.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3 7.5-7 11z"/><path d="M12 14V8M9.5 11.5 12 14l2.5-2.5"/></svg>Ciche miejsca</button>
+    <button type="button" data-tab="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>O projekcie</button>
+  </nav>
+</div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/leaflet-maplibre-gl.js"></script>
+<script src="vendor/leaflet-heat.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
