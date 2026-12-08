@@ -15,7 +15,7 @@ Potem otwórz http://localhost:8787 (najlepiej w trybie urządzenia mobilnego w 
 ## Publikacja
 
 Wystarczy dowolny statyczny hosting po HTTPS (GitHub Pages, Vercel, Netlify).
-Wszystkie ścieżki są względne, więc działa też w podkatalogu, np. `https://mka142.github.io/fast-2027-mockup/`.
+Wszystkie ścieżki są względne, więc działa też w podkatalogu, np. `https://kulbiq.github.io/fast-2027-mockup/`.
 
 Po każdej zmianie plików podbij `VERSION` w `sw.js`.
 Inaczej telefon z zainstalowaną aplikacją zostanie przy starej wersji.
