@@ -8,7 +8,8 @@
   --q:#4f9a62; --m:#e0a92a; --l:#ec7a2f; --x:#d23c25;
   --q-ink:#2f6f40; --m-ink:#8a6410; --l-ink:#a84a12; --x-ink:#a8291a;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
-  --nav:calc(68px + var(--sb));
+  --sbn:max(calc(var(--sb) - 14px), 0px); /* tab labels may sit over the top of the home-indicator inset, like native tab bars */
+  --nav:calc(68px + var(--sbn));
   --shadow:0 1px 2px rgba(22,48,42,.06),0 8px 28px rgba(22,48,42,.12);
   --ease:cubic-bezier(.2,.8,.2,1);
 }
@@ -17,7 +18,7 @@ html,body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:no
 body{font:17px/1.4 Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;font-feature-settings:"cv11","ss01"}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 svg:not(#s-chart){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#app{position:fixed;inset:0;height:100dvh;overflow:hidden;touch-action:none}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none} /* no 100dvh: iOS home-screen apps with a translucent status bar report it short, leaving a gap under the tabs */
 .leaflet-gl-layer canvas{outline:none}
 #map{position:absolute;inset:0;bottom:var(--nav);z-index:0;background:#f2f2ef;touch-action:none}
 
@@ -129,7 +130,7 @@ i.q{background:var(--q)}i.m{background:var(--m)}i.l{background:var(--l)}i.x{back
 .small{font-size:14px}
 
 /* bottom nav */
-.tabs{position:absolute;left:0;right:0;bottom:0;z-index:800;display:flex;height:var(--nav);padding:6px 8px var(--sb);background:#fff;border-top:1px solid var(--line)}
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:800;display:flex;height:var(--nav);padding:6px 8px var(--sbn);background:#fff;border-top:1px solid var(--line)}
 .tabs button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:600;color:#8a9894}
 .tabs svg{width:26px;height:26px}
 .tabs .on{color:var(--accent)}
