@@ -28,7 +28,7 @@ function curveAt(c, t) {
 // small live wobble so numbers breathe like a real feed (about ±0.45 dB)
 const wobble = (seed, t) => 0.3 * Math.sin(t / 5300 + seed) + 0.15 * Math.sin(t / 2100 + seed * 3.1);
 
-let data, map, sel = null; // sel = { park, sensor? }
+let data, map, limits, meMarker, meReal = false, sel = null; // sel = { park, sensor? }; meReal: the dot is the phone's own position
 const sensorMarks = [], parkLayers = {}, pills = {};
 
 fetch('data.json').then(r => r.json()).then(d => { data = d; init(); });
@@ -41,7 +41,7 @@ function liveDb(park, sensor) {
 
 async function init() {
   const all = L.latLngBounds(data.parks.flatMap(p => p.polygons.flat()));
-  const limits = L.latLngBounds([51.045, 16.95], [51.145, 17.15]); // inside the self-hosted tile area (map/style.json bounds)
+  limits = L.latLngBounds([51.045, 16.95], [51.145, 17.15]); // inside the self-hosted tile area (map/style.json bounds)
   map = L.map('map', {
     zoomControl: false, attributionControl: true, minZoom: 12, maxZoom: 17,
     maxBounds: limits, maxBoundsViscosity: 1, zoomSnap: 0.25, bounceAtZoomLimits: false,
@@ -60,11 +60,6 @@ async function init() {
   gl._throttledUpdate = function () { this._update(); this._glMap?.redraw(); };
   gl.addTo(map);
 
-  L.heatLayer(data.heat, {
-    radius: 13, blur: 18, maxZoom: 17, max: 1.4, minOpacity: 0, // ponytail: leaflet.heat ignores `pane`; it draws into overlayPane, under the parks
-    gradient: { 0.2: '#e0a92a', 0.5: '#ec7a2f', 0.9: '#d23c25' },
-  }).addTo(map);
-
   for (const park of data.parks) {
     const poly = L.polygon(park.polygons.map(r => [r]), { className: 'park', interactive: true }).addTo(map);
     poly.on('click', e => { L.DomEvent.stop(e); select(park); });
@@ -82,15 +77,28 @@ async function init() {
       sensorMarks.push({ m, park, s });
     });
   }
-  L.marker(data.me, { icon: L.divIcon({ className: 'me', html: '<span></span>' }), interactive: false }).addTo(map);
+  meMarker = L.marker(data.me, { icon: L.divIcon({ className: 'me', html: '<span></span>' }), interactive: false }).addTo(map); // demo point until the phone shares its position
 
   map.fitBounds(all, { paddingTopLeft: [60, 190], paddingBottomRight: [60, 40] });
+  // street noise as a GL heatmap: drawn in the same frame as the basemap, radius in metres (doubles per zoom level), so it scales with pinch zoom
+  const glMap = gl.getMaplibreMap(); // exists once the Leaflet map has a view
+  glMap.once('load', () => {
+    glMap.addSource('noise', { type: 'geojson', data: { type: 'FeatureCollection', features: data.heat.map(([lat, lng, w]) => ({ type: 'Feature', properties: { w }, geometry: { type: 'Point', coordinates: [lng, lat] } })) } });
+    glMap.addLayer({ id: 'noise', type: 'heatmap', source: 'noise', paint: { // GL zoom = Leaflet zoom - 1 (512 px tiles)
+      'heatmap-weight': ['get', 'w'],
+      'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 11, 2.4, 16, 77],
+      'heatmap-intensity': 0.3,
+      'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(224,169,42,0)', 0.25, 'rgba(224,169,42,.55)', 0.55, '#ec7a2f', 0.9, '#d23c25'],
+      'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 12.3, 0, 13, 0.45], // hidden zoomed out, where it would be a smear
+    } }, 'waterway_line_label'); // under the street names
+  });
   map.on('zoomend', zoomClass); zoomClass();
   map.on('moveend zoomend', keepPillsOnScreen);
   map.on('click', closeSheet);
 
   tick(); setInterval(tick, 2000);
   wireUi();
+  autoLocate();
 }
 
 function zoomClass() {
@@ -117,14 +125,20 @@ function tick() {
   keepPillsOnScreen();
 }
 
-// slide a park label sideways when it would run off the screen edge; its arrow keeps pointing at the park
+// slide a park label sideways when it would run off the screen edge (its arrow keeps pointing at the park),
+// and hide a label that would cover an earlier one in data.json (zoomed out, the garden sits on top of Słowackiego)
 function keepPillsOnScreen() {
-  const w = map.getSize().x;
+  const w = map.getSize().x, shown = [];
   for (const id in pills) {
     const el = pills[id].getElement()?.firstChild; if (!el) continue;
-    const x = map.latLngToContainerPoint(pills[id].getLatLng()).x, half = el.offsetWidth / 2;
-    const dx = x < 0 || x > w ? 0 : Math.max(12 + half - x, Math.min(0, w - 12 - half - x)); // park off screen: leave its label alone
+    const { x, y } = map.latLngToContainerPoint(pills[id].getLatLng()), pw = el.offsetWidth, half = pw / 2;
+    const off = x < 0 || x > w; // park off screen: hide its label rather than leave a sliver at the edge
+    const dx = off ? 0 : Math.max(12 + half - x, Math.min(0, w - 12 - half - x));
     el.style.setProperty('--dx', `${dx}px`);
+    const r = { l: x + dx - half - 4, r: x + dx + half + 4, t: y - el.offsetHeight, b: y + 5 }; // label box plus its arrow
+    const hit = off || shown.some(o => r.l < o.r && o.l < r.r && r.t < o.b && o.t < r.b);
+    pills[id].getElement().classList.toggle('hid', hit);
+    if (!hit) shown.push(r);
   }
 }
 
@@ -134,7 +148,7 @@ function select(park, sensor = null) {
   endRoute();
   sel = { park, sensor };
   for (const id in parkLayers) parkLayers[id].getElement().classList.toggle('sel', id === park.id);
-  $('s-over').textContent = sensor ? `Czujnik ${sensor.id} · ${sensor.label}` : `Park · ${park.sensors.length} czujników`;
+  $('s-over').textContent = sensor ? `Czujnik ${sensor.id} · ${sensor.label}` : `${park.name.split(' ')[0]} · ${park.sensors.length} czujników`;
   $('s-name').textContent = park.name;
   $('s-hint').textContent = park.hint;
   renderNow(); renderChart();
@@ -238,23 +252,80 @@ function wireSheetDrag() {
   grab.addEventListener('pointercancel', up);
 }
 
+/* ---------- location ---------- */
+let watchId = null, toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3500);
+}
+// ask once per launch when the browser would prompt anyway (iOS web apps forget the answer between launches); never nag after a "no"
+async function autoLocate() {
+  const state = await navigator.permissions?.query({ name: 'geolocation' }).then(p => p.state, () => 'prompt') ?? 'prompt';
+  if (state !== 'denied') setTimeout(() => locate(false), 900);
+}
+function locate(fly) {
+  const btn = $('locate');
+  if (!navigator.geolocation) { if (fly) toast('Lokalizacja niedostępna na tym urządzeniu'); return; }
+  if (meReal) { if (fly) map.flyTo(meMarker.getLatLng(), 16, { duration: 1 }); return; }
+  btn.classList.add('busy');
+  let first = true;
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(p => {
+    btn.classList.remove('busy');
+    const ll = L.latLng(p.coords.latitude, p.coords.longitude);
+    if (!limits.contains(ll)) { // ponytail: no map or routes outside the city; keep the demo point
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+      toast('Jesteś poza Wrocławiem. Pokazuję przykładowe miejsce.');
+      if (fly) map.flyTo(meMarker.getLatLng(), 15, { duration: 1 });
+      return;
+    }
+    meReal = true; btn.classList.add('on');
+    meMarker.setLatLng(ll);
+    if (first && fly) map.flyTo(ll, 16, { duration: 1 });
+    first = false;
+  }, err => {
+    btn.classList.remove('busy');
+    navigator.geolocation.clearWatch(watchId); watchId = null;
+    if (fly) toast(err.code === 1 ? 'Brak zgody na lokalizację. Włącz ją w ustawieniach.' : 'Nie udało się ustalić pozycji');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+}
+
 /* ---------- route ---------- */
-let routeLayer = null;
-function startRoute() {
-  const park = sel.park, r = data.routes[park.id];
+// from the real position: online walking route, straight line when offline; from the demo point: the route baked into data.json
+async function routeTo(park) {
+  if (!meReal) return data.routes[park.id];
+  const from = meMarker.getLatLng();
+  const to = park.polygons.flat().map(c => L.latLng(c)).reduce((a, b) => (from.distanceTo(a) < from.distanceTo(b) ? a : b));
+  try {
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+    const r = (await fetch(url, { signal: AbortSignal.timeout(6000) }).then(x => x.json())).routes[0];
+    return { line: r.geometry.coordinates.map(([x, y]) => [y, x]), meters: r.distance, minutes: Math.max(1, Math.round(r.distance / 80)) };
+  } catch {
+    const meters = from.distanceTo(to);
+    return { line: [from, to], meters, minutes: Math.max(1, Math.round(meters * 1.3 / 80)), straight: true };
+  }
+}
+
+let routeLayer = null, routeSeq = 0;
+async function startRoute() {
+  const park = sel.park, seq = ++routeSeq;
   closeSheet();
+  $('r-time').textContent = 'Wyznaczam trasę…'; $('r-to').textContent = park.name;
+  $('route').classList.add('open');
+  const r = await routeTo(park);
+  if (seq !== routeSeq) return; // ended or replaced while the route was loading
   routeLayer = L.layerGroup([
     L.polyline(r.line, { className: 'route-casing', interactive: false }),
     L.polyline(r.line, { className: 'route-line', interactive: false }),
   ]).addTo(map);
   $('r-time').textContent = `${r.minutes} min pieszo`;
-  $('r-to').textContent = `${(r.meters / 1000).toFixed(1).replace('.', ',')} km · ${park.name}`;
-  $('route').classList.add('open');
+  $('r-to').textContent = `${(r.meters / 1000).toFixed(1).replace('.', ',')} km${r.straight ? ' w linii prostej' : ''} · ${park.name}`;
   map.flyToBounds(L.latLngBounds(r.line).extend(parkLayers[park.id].getBounds()), {
     paddingTopLeft: [40, 160], paddingBottomRight: [40, 140], maxZoom: 16.5, duration: 1.1,
   });
 }
 function endRoute() {
+  routeSeq++;
   if (routeLayer) { routeLayer.remove(); routeLayer = null; }
   $('route').classList.remove('open');
 }
@@ -293,6 +364,7 @@ function wireUi() {
   dh.value = localStorage.getItem('demoHour') ?? '';
   dh.addEventListener('change', () => { dh.value ? localStorage.setItem('demoHour', dh.value) : localStorage.removeItem('demoHour'); tick(); });
   $('r-end').addEventListener('click', endRoute);
+  $('locate').addEventListener('click', () => locate(true));
   wireChart(); wireSheetDrag();
 }
 

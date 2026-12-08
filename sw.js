@@ -1,8 +1,8 @@
 // Cisza WRO service worker. Bump VERSION on every deploy so installed phones pick up changes.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.json', 'manifest.webmanifest',
-  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/leaflet-heat.js',
+  'vendor/leaflet.js', 'vendor/leaflet.css',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js',
   'fonts/inter-latin.woff2', 'fonts/inter-latin-ext.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];

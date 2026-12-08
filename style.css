@@ -38,8 +38,6 @@ svg:not(#s-chart){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:ro
 .leaflet-container{font-family:Inter,system-ui,sans-serif;background:#f2f2ef}
 .park{fill:var(--park-fill);fill-opacity:.55;stroke:var(--park);stroke-opacity:.55;stroke-width:1.5;transition:fill-opacity .4s,stroke-width .4s,stroke-opacity .4s}
 .park.sel{fill-opacity:.8;stroke-opacity:1;stroke-width:3}
-.leaflet-heatmap-layer{opacity:.45;transition:opacity .5s}
-.z-far .leaflet-heatmap-layer{opacity:0}
 .sensor{width:auto!important;height:auto!important;background:none;border:0}
 .dot{position:absolute;left:0;top:0;width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);border-radius:50%;background:var(--c);border:2.5px solid #fff;box-shadow:0 1px 4px rgba(22,48,42,.3);transition:background .6s,width .3s,height .3s,margin .3s;--s:18px}
 .dot::before{content:"";position:absolute;inset:-14px;border-radius:50%}/* bigger hit area */
@@ -54,9 +52,19 @@ svg:not(#s-chart){fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:ro
 .pill i{width:10px;height:10px;border-radius:50%;background:var(--c)}
 .pill b{font-weight:700}
 .pill em{font-style:normal;font-weight:500;color:var(--muted)}
-.z-near .pill span{opacity:0;pointer-events:none}
+.z-near .pill span,.pill.hid span{opacity:0;pointer-events:none}
 .me{width:auto!important;height:auto!important;background:none;border:0}
 .me span{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#2f7de1;border:3px solid #fff;box-shadow:0 0 0 7px rgba(47,125,225,.18),0 1px 4px rgba(0,0,0,.25)}
+/* my-location button and short messages */
+.locate{position:absolute;right:16px;bottom:calc(var(--nav) + 16px);z-index:550;display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:#fff;color:var(--muted);box-shadow:var(--shadow);transition:opacity .3s,color .3s}
+.locate svg{width:24px;height:24px;stroke-width:2.2}
+.locate.on{color:var(--accent)}
+.locate.on svg{fill:currentColor}
+.locate.busy svg{animation:busy 1s ease-in-out infinite}
+@keyframes busy{50%{opacity:.3}}
+body:has(.sheet.open) .locate,body:has(.route.open) .locate{opacity:0;pointer-events:none}
+.toast{position:absolute;left:16px;right:16px;top:calc(var(--st) + 128px);z-index:560;padding:14px 18px;border-radius:18px;background:var(--ink);color:#fff;font-size:16px;font-weight:600;text-align:center;opacity:0;transform:translateY(-8px);transition:opacity .3s,transform .3s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
 .route-line{stroke:var(--accent);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 12;fill:none;animation:march 1s linear infinite}
 .route-casing{stroke:#fff;stroke-width:10;stroke-opacity:.9;fill:none}
 @keyframes march{to{stroke-dashoffset:-13}}

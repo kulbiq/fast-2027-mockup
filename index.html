@@ -35,6 +35,11 @@
     </div>
   </header>
 
+  <button class="locate" id="locate" type="button" aria-label="Moja lokalizacja">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg>
+  </button>
+  <p class="toast" id="toast" role="status"></p>
+
   <section class="sheet" id="sheet" aria-live="polite">
     <div class="grab" id="grab"><span></span></div>
     <p class="over" id="s-over"></p>
@@ -58,7 +63,7 @@
   <section class="panel" id="p-quiet">
     <h1>Ciche miejsca</h1>
     <p class="sub">Teraz, według czujników w parkach</p>
-    <h3>Parki</h3>
+    <h3>Parki i ogrody</h3>
     <div id="q-parks"></div>
     <h3>Najcichsze punkty</h3>
     <div id="q-spots"></div>
@@ -96,7 +101,7 @@
       </label>
       <p class="muted small" id="offline">Tryb offline: sprawdzanie…</p>
     </div>
-    <p class="muted small">Mapa: OpenFreeMap, © OpenMapTiles, © OpenStreetMap</p>
+    <p class="muted small">Mapa: OpenFreeMap, © OpenMapTiles, © OpenStreetMap. Trasy: FOSSGIS OSRM.</p>
   </section>
 
   <nav class="tabs" id="tabs">
@@ -108,7 +113,6 @@
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/leaflet-maplibre-gl.js"></script>
-<script src="vendor/leaflet-heat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
