@@ -13,6 +13,8 @@
   --shadow:0 1px 2px rgba(22,48,42,.06),0 8px 28px rgba(22,48,42,.12);
   --ease:cubic-bezier(.2,.8,.2,1);
 }
+/* installed app on iPhone: iOS already keeps the home-indicator strip out of the page, so the inset would be counted twice */
+@media (display-mode: standalone){:root{--sbn:0px}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{position:fixed;inset:0;margin:0;overflow:hidden;overscroll-behavior:none;height:100%;background:var(--bg)}
 body{font:17px/1.4 Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;font-feature-settings:"cv11","ss01"}
