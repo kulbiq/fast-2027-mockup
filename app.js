@@ -28,7 +28,7 @@ function curveAt(c, t) {
 // small live wobble so numbers breathe like a real feed (about ±0.45 dB)
 const wobble = (seed, t) => 0.3 * Math.sin(t / 5300 + seed) + 0.15 * Math.sin(t / 2100 + seed * 3.1);
 
-let data, map, limits, meMarker, meReal = false, sel = null; // sel = { park, sensor? }; meReal: the dot is the phone's own position
+let data, map, limits, meMarker, meReal = false, tripOn = false, sel = null; // sel = { park, sensor? }; meReal: the dot is the phone's own position
 const sensorMarks = [], parkLayers = {}, pills = {};
 
 fetch('data.json').then(r => r.json()).then(d => { data = d; init(); });
@@ -145,7 +145,7 @@ function keepPillsOnScreen() {
 /* ---------- sheet ---------- */
 function select(park, sensor = null) {
   showTab('map');
-  endRoute();
+  endRoute(); endTrip();
   sel = { park, sensor };
   for (const id in parkLayers) parkLayers[id].getElement().classList.toggle('sel', id === park.id);
   $('s-over').textContent = sensor ? `Czujnik ${sensor.id} · ${sensor.label}` : `${park.name.split(' ')[0]} · ${park.sensors.length} czujników`;
@@ -266,7 +266,7 @@ async function autoLocate() {
 function locate(fly) {
   const btn = $('locate');
   if (!navigator.geolocation) { if (fly) toast('Lokalizacja niedostępna na tym urządzeniu'); return; }
-  if (meReal) { if (fly) map.flyTo(meMarker.getLatLng(), 16, { duration: 1 }); return; }
+  if (meReal && !tripOn) { if (fly) map.flyTo(meMarker.getLatLng(), 16, { duration: 1 }); return; }
   btn.classList.add('busy');
   let first = true;
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
@@ -280,7 +280,7 @@ function locate(fly) {
       return;
     }
     meReal = true; btn.classList.add('on');
-    meMarker.setLatLng(ll);
+    if (!tripOn) meMarker.setLatLng(ll); // the scripted trip keeps its own dot, so every take is the same
     if (first && fly) map.flyTo(ll, 16, { duration: 1 });
     first = false;
   }, err => {
@@ -330,6 +330,167 @@ function endRoute() {
   $('route').classList.remove('open');
 }
 
+/* ---------- trip: where to -> quieter route -> guidance -> minutes in quiet ---------- */
+// ponytail: one scripted trip baked into data.json, so every take shows the same proposal whatever is typed
+const ICON = {
+  tram: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="13" rx="3"/><path d="M5 11h14M9 21l1.5-4M15 21l-1.5-4M9 2h6"/></svg>',
+  park: '<svg viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M12 2 5 13h14z"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24"><path d="M5 19c8 0 14-6 14-14C11 5 5 11 5 19z"/><path d="M5 19 13 11"/></svg>',
+  walk: '<svg viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="1.8"/><path d="m9 21 2.5-6.5L14 17v4M7.5 11.5 10 8l3.5.5 2 3 2 .5M11.5 14.5l1-6"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 21c-4-3.5-7-7-7-11a7 7 0 0 1 14 0c0 4-3 7.5-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+};
+const esc = s => s.replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
+const km = m => (m / 1000).toFixed(1).replace('.', ',') + ' km';
+let tripLayer = null, tripPath = [], tripStep = -1, tripAnim = 0;
+
+function endTrip() {
+  if (!tripOn) return;
+  tripOn = false; tripStep = -1; cancelAnimationFrame(tripAnim);
+  for (const id of ['find', 'guide', 'done']) $(id).classList.remove('on');
+  for (const id of ['trip', 'g-bar', 'done']) $(id).classList.remove('open');
+  $('f-q').blur();
+  if (tripLayer) { tripLayer.remove(); tripLayer = null; }
+  parkLayers.szczytnicki.getElement().classList.remove('sel');
+  $('app').classList.remove('trip-on'); map.invalidateSize({ pan: false }); map.setMaxBounds(limits);
+  if (!meReal) meMarker.setLatLng(data.me);
+}
+
+function openFind() {
+  closeSheet(); endRoute(); endTrip(); showTab('map');
+  tripOn = true;
+  // the tab bar will hide, so the map reaches the bottom edge. maxBounds off for the trip: its corrective pan after a resize cancels a flyToBounds that starts while it runs
+  map.setMaxBounds(null); map.stop();
+  $('app').classList.add('trip-on'); map.invalidateSize({ pan: false });
+  $('f-q').value = ''; renderFind();
+  $('find').classList.add('on');
+  $('f-q').focus(); // in the tap itself, or iOS will not open the keyboard
+}
+
+function renderFind() {
+  const t = data.trip, q = $('f-q').value.trim(), at = t.dest.name.toLowerCase().indexOf(q.toLowerCase());
+  const name = q && at >= 0 ? esc(t.dest.name.slice(0, at)) + `<u>${esc(t.dest.name.slice(at, at + q.length))}</u>` + esc(t.dest.name.slice(at + q.length)) : esc(t.dest.name);
+  const dest = `<button class="row place" data-go="trip"><i class="ico">${ICON.pin}</i><div><b>${name}</b><small>${t.dest.area}</small></div><strong>${t.fast.minutes}<em> min</em></strong></button>`;
+  const park = id => { const p = data.parks.find(x => x.id === id); return `<button class="row place" data-go="${id}"><i class="ico">${ICON.park}</i><div><b>${p.name}</b><small>${p.hint}</small></div></button>`; };
+  $('f-h').textContent = q ? 'Wyniki' : 'Ostatnie';
+  $('f-list').innerHTML = q ? dest : dest + park('slowackiego') + park('botaniczny'); // any typed text finds the scripted destination
+}
+
+function showTrip() {
+  const t = data.trip;
+  $('find').classList.remove('on'); $('f-q').blur();
+  if (tripLayer) tripLayer.remove();
+  parkLayers.szczytnicki.getElement().classList.add('sel'); // the park the quiet route crosses
+  meMarker.setLatLng(t.start);
+  tripPath = [...t.tram.path, ...t.quiet.path];
+  const pin = (ll, cls, html) => L.marker(ll, { icon: L.divIcon({ className: cls, html }), interactive: false, zIndexOffset: 900 });
+  tripLayer = L.layerGroup([
+    L.polyline(t.fast.path, { className: 'trip-fast', interactive: false }),
+    L.polyline(t.tram.path, { className: 'trip-tram', interactive: false }),
+    L.polyline(t.quiet.path, { className: 'route-casing', interactive: false }),
+    L.polyline(t.quiet.path, { className: 'route-line', interactive: false }),
+    pin(t.quiet.path[0], 'stop-pin', `<span>${ICON.tram}${t.tram.stop}</span>`),
+    pin(t.dest.ll, 'dest-pin', `<span>${ICON.pin}</span>`),
+  ]).addTo(map);
+  $('t-over').textContent = `Do: ${t.dest.name} · ${t.dest.area.split(',')[0]}`;
+  $('t-q-via').textContent = t.quiet.via;
+  $('t-q-min').textContent = `${t.quiet.minutes} min`;
+  $('t-q-plus').textContent = `+${t.quiet.minutes - t.fast.minutes} min`;
+  $('t-q-calm').textContent = `${t.quiet.quietMinutes} min w ciszy`;
+  $('t-q-db').textContent = `śr. ${t.quiet.db} dB`;
+  $('t-f-via').textContent = t.fast.via;
+  $('t-f-min').textContent = `${t.fast.minutes} min`;
+  $('t-f-db').textContent = `${t.fast.db} dB`;
+  $('t-legs').innerHTML = `<span class="leg">${ICON.tram}${t.tram.line}</span>${t.tram.minutes} min<span class="sep">›</span>${t.tram.stop}<span class="sep">›</span><span class="walk">${ICON.walk}${t.quiet.walk} min</span>`;
+  const sheet = $('trip');
+  sheet.classList.add('open');
+  map.flyToBounds(L.latLngBounds([...tripPath, ...t.fast.path]), {
+    paddingTopLeft: [36, 70], paddingBottomRight: [36, sheet.offsetHeight + 24], maxZoom: 16.5, duration: 1.2,
+  });
+}
+
+function startGuide() {
+  $('trip').classList.remove('open');
+  tripLayer.eachLayer(l => l.getElement?.()?.classList.contains('trip-fast') && l.remove()); // only the chosen route stays
+  $('guide').classList.add('on'); $('g-bar').classList.add('open');
+  tripStep = 0; renderStep();
+}
+
+function renderStep() {
+  const t = data.trip, s = t.steps[tripStep], lv = level(s.db);
+  $('g-ico').innerHTML = ICON[s.icon];
+  $('g-title').textContent = s.title;
+  $('g-sub').textContent = s.sub;
+  const amb = $('g-amb');
+  amb.style.setProperty('--c', col(lv.k)); amb.style.setProperty('--ci', `var(--${lv.k}-ink)`);
+  amb.innerHTML = `<i></i>Wokół: <b>${s.db} dB · ${lv.word}</b>`;
+  $('g-eta').textContent = `${s.left} min`;
+  $('g-left').textContent = `do celu · ${km(t.quiet.meters)} pieszo`;
+  walkTo(s.at);
+  // show the rest of the way from here: the step card covers the top, the bar the bottom
+  const i = tripPath.reduce((b, q, k) => (map.distance(q, s.at) < map.distance(tripPath[b], s.at) ? k : b), 0);
+  map.flyToBounds(L.latLngBounds(tripPath.slice(i)), { paddingTopLeft: [40, 210], paddingBottomRight: [40, 130], maxZoom: 16.75, duration: 1.1 });
+}
+
+// slide the blue dot along the trip path to the next step, so the cut between steps looks like real movement
+function walkTo(ll) {
+  const near = p => tripPath.reduce((b, q, i) => (map.distance(q, p) < map.distance(tripPath[b], p) ? i : b), 0);
+  const a = near(meMarker.getLatLng()), b = near(ll), t0 = performance.now();
+  cancelAnimationFrame(tripAnim);
+  const frame = now => {
+    const u = Math.min(1, (now - t0) / 1100), e = u * (2 - u), f = a + (b - a) * e, i = Math.floor(f), j = Math.min(i + 1, tripPath.length - 1);
+    const [p, q] = [tripPath[i], tripPath[j]], w = f - i;
+    meMarker.setLatLng([p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w]);
+    if (u < 1) tripAnim = requestAnimationFrame(frame);
+  };
+  tripAnim = requestAnimationFrame(frame);
+}
+
+function showDone() {
+  const t = data.trip, q = t.quiet;
+  $('guide').classList.remove('on'); $('g-bar').classList.remove('open');
+  walkTo(t.dest.ll);
+  $('d-min').textContent = `${q.quietMinutes} min`;
+  $('d-lead').textContent = `${km(q.meters)} pieszo, z tego ${q.parkMeters} m przez Park Szczytnicki.`;
+  $('d-park').textContent = `${q.db} dB`;
+  $('d-diff').textContent = `${t.fast.db - q.db} dB ciszej`;
+  $('d-avg').textContent = `${km(q.meters)}`;
+  renderProfile(q.profile);
+  $('done').classList.add('open');
+  map.flyToBounds(L.latLngBounds(q.path), { paddingTopLeft: [40, 80], paddingBottomRight: [40, $('done').offsetHeight + 20], maxZoom: 16.5, duration: 1.2 });
+}
+
+// noise along the walk: same scale and colours as the day chart, the park stretch shaded green
+function renderProfile(pr) {
+  const n = pr.length - 1, x = i => X0 + (i / n) * (X1 - X0), y = db => 100 - ((Math.min(70, Math.max(30, db)) - 30) / 40) * 80;
+  const line = 'M' + pr.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('L');
+  const inPark = pr.map(v => v < 48), a = inPark.indexOf(true), b = inPark.lastIndexOf(true);
+  const stop = (db, c) => `<stop offset="${((db - 30) / 40).toFixed(3)}" stop-color="${c}"/>`;
+  $('d-chart').innerHTML = `
+    <defs><linearGradient id="pg" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="20">${stop(44, '#4f9a62') + stop(47, '#e0a92a') + stop(54, '#e0a92a') + stop(57, '#ec7a2f') + stop(68, '#ec7a2f')}</linearGradient></defs>
+    <rect x="${x(a)}" y="14" width="${x(b) - x(a)}" height="86" rx="6" fill="#e2efe4"/>
+    <text class="park-l" x="${(x(a) + x(b)) / 2}" y="30" text-anchor="middle">Park Szczytnicki</text>
+    ${[40, 50, 60].map(v => `<path d="M${X0} ${y(v)}H${X1}" stroke="#dfe7e3"/><text x="${X0 - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
+    <path d="${line}L${X1} 100L${X0} 100Z" fill="#16302a" fill-opacity=".05"/>
+    <path d="${line}" stroke="url(#pg)" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <text x="${X0}" y="117">${data.trip.tram.stop}</text><text x="${X1}" y="117" text-anchor="end">cel</text>`;
+}
+
+function wireTrip() {
+  $('f-back').addEventListener('click', endTrip);
+  $('f-q').addEventListener('input', renderFind);
+  $('f-q').addEventListener('keydown', e => { if (e.key === 'Enter') showTrip(); });
+  $('f-list').addEventListener('click', e => {
+    const b = e.target.closest('.row'); if (!b) return;
+    if (b.dataset.go === 'trip') return showTrip();
+    select(data.parks.find(p => p.id === b.dataset.go));
+  });
+  $('t-go').addEventListener('click', startGuide);
+  $('t-quiet').addEventListener('click', startGuide);
+  $('g-step').addEventListener('click', () => (++tripStep < data.trip.steps.length ? renderStep() : showDone()));
+  $('g-end').addEventListener('click', endTrip);
+  $('d-ok').addEventListener('click', endTrip);
+}
+
 /* ---------- tabs ---------- */
 function showTab(t) {
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === t);
@@ -352,8 +513,9 @@ function renderQuiet() {
 }
 
 function wireUi() {
-  for (const b of $('tabs').children) b.addEventListener('click', () => { showTab(b.dataset.tab); if (b.dataset.tab !== 'map') closeSheet(); });
-  $('search').addEventListener('click', () => { closeSheet(); showTab('quiet'); });
+  for (const b of $('tabs').children) b.addEventListener('click', () => { endTrip(); showTab(b.dataset.tab); if (b.dataset.tab !== 'map') closeSheet(); });
+  $('search').addEventListener('click', openFind);
+  wireTrip();
   $('p-quiet').addEventListener('click', e => {
     const b = e.target.closest('.row'); if (!b) return;
     const park = data.parks.find(p => p.id === b.dataset.park);

@@ -1,5 +1,5 @@
 // Cisza WRO service worker. Bump VERSION on every deploy so installed phones pick up changes.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL = 'shell-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.json', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css',

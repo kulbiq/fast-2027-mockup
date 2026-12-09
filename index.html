@@ -27,7 +27,7 @@
   <header class="top">
     <button class="search" id="search" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-      <span>Znajdź ciche miejsce</span>
+      <span>Dokąd jedziesz?</span>
     </button>
     <div class="chips">
       <span class="chip live">Na żywo <i></i></span>
@@ -58,6 +58,64 @@
   <section class="route" id="route">
     <div><b id="r-time"></b><span id="r-to"></span></div>
     <button type="button" id="r-end">Zakończ</button>
+  </section>
+
+  <!-- trip flow: where to -> quieter route proposal -> guidance -> minutes in quiet -->
+  <section class="find" id="find">
+    <div class="find-hd">
+      <button type="button" class="back" id="f-back" aria-label="Wróć"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <input id="f-q" type="text" placeholder="Dokąd jedziesz?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    </div>
+    <h3 id="f-h">Ostatnie</h3>
+    <div id="f-list"></div>
+  </section>
+
+  <section class="sheet trip" id="trip">
+    <div class="grab"><span></span></div>
+    <p class="over" id="t-over"></p>
+    <button type="button" class="opt best" id="t-quiet">
+      <span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c8 0 14-6 14-14C11 5 5 11 5 19z"/><path d="M5 19 13 11"/></svg>Cichsza trasa</span>
+      <b id="t-q-via"></b>
+      <span class="meta"><strong id="t-q-min"></strong><em id="t-q-plus"></em></span>
+      <span class="pills"><span class="q-pill" id="t-q-calm"></span><span class="db-pill" id="t-q-db"></span></span>
+    </button>
+    <div class="opt alt" id="t-fast">
+      <span class="tag">Najszybsza</span>
+      <b id="t-f-via"></b>
+      <span class="meta"><strong id="t-f-min"></strong><span class="db-pill loud" id="t-f-db"></span></span>
+    </div>
+    <p class="legs" id="t-legs"></p>
+    <button class="go" id="t-go" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg>Prowadź cichszą trasą
+    </button>
+  </section>
+
+  <section class="guide" id="guide">
+    <button type="button" class="step" id="g-step" aria-label="Następny krok">
+      <span class="ico" id="g-ico"></span>
+      <span class="txt"><b id="g-title"></b><span id="g-sub"></span></span>
+      <span class="next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
+    </button>
+    <p class="ambient" id="g-amb"></p>
+  </section>
+  <section class="route guide-bar" id="g-bar">
+    <div><b id="g-eta"></b><span id="g-left"></span></div>
+    <button type="button" id="g-end">Zakończ</button>
+  </section>
+
+  <section class="sheet done" id="done">
+    <p class="over">Jesteś na miejscu</p>
+    <div class="big"><b id="d-min"></b><span>w ciszy</span></div>
+    <p class="lead" id="d-lead"></p>
+    <div class="chart">
+      <div class="chart-hd"><span>Hałas po drodze, dB</span><span id="d-avg"></span></div>
+      <svg id="d-chart" viewBox="0 0 340 120" role="img" aria-label="Poziom hałasu na trasie"></svg>
+    </div>
+    <div class="stats">
+      <p><b id="d-park"></b><span>średnio w parku</span></p>
+      <p><b id="d-diff"></b><span>niż wzdłuż ulicy</span></p>
+    </div>
+    <button class="go" id="d-ok" type="button">Gotowe</button>
   </section>
 
   <section class="panel" id="p-quiet">
